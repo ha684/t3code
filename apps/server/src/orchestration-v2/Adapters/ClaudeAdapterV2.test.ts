@@ -4101,6 +4101,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly backgroundTasks?: (
       toolUseId: string,
     ) => Effect.Effect<boolean, ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError>;
+    readonly contextUsage?: ClaudeAdapterV2.ClaudeAgentSdkQuerySession["getContextUsage"];
     readonly mcp?: Pick<
       ClaudeAdapterV2.ClaudeAgentSdkQuerySession,
       "mcpServerStatus" | "readMcpResource" | "callMcpTool"
@@ -4295,6 +4296,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: options?.mcp?.listPermissionRules ?? Effect.succeed([]),
+                ...(options?.contextUsage === undefined
+                  ? {}
+                  : { getContextUsage: options.contextUsage }),
                 stopTask: options?.stopTask ?? (() => Effect.void),
                 interrupt: options?.interrupt ?? Effect.void,
                 close: options?.close?.(sdkMessages) ?? Effect.void,
@@ -7545,6 +7549,65 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     assert.equal(item?.status, "completed");
     return { harness, item: item!, mcpRequests };
   });
+
+  it.effect("reads what fills the context window from the live Claude session", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarnessWithOptions({
+        contextUsage: Effect.succeed({
+          categories: [
+            { id: "messages", name: "Messages", tokens: 900, color: "orange", kind: "used" },
+            { id: "free_space", name: "Free space", tokens: 99_100, color: "gray", kind: "free" },
+          ],
+          totalTokens: 900,
+          maxTokens: 100_000,
+          rawMaxTokens: 100_000,
+          percentage: 0.9,
+          gridRows: [],
+          model: "claude-sonnet-4-6",
+          memoryFiles: [],
+          mcpTools: [],
+          agents: [],
+          isAutoCompactEnabled: true,
+          apiUsage: null,
+        }),
+      });
+      const read = harness.runtime.readContextUsage;
+      if (read === undefined) throw new Error("Claude runtime must report its context usage.");
+      // No query is open before the first turn, so there is nothing to ask.
+      assert.equal(yield* read({ providerThread: harness.providerThread }), null);
+
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("context-usage"),
+          text: "Hello",
+          attachments: [],
+        }),
+      );
+      const usage = yield* read({ providerThread: harness.providerThread });
+      assert.equal(usage?.totalTokens, 900);
+      assert.equal(usage?.maxTokens, 100_000);
+      assert.deepEqual(
+        usage?.categories.map((category) => [category.name, category.kind]),
+        [
+          ["Messages", "used"],
+          ["Free space", "free"],
+        ],
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
 
   it.effect("renders a Claude MCP tool's ui:// resource as an app and serves its tool calls", () =>
     Effect.gen(function* () {

@@ -26,6 +26,7 @@ import {
   ProviderInstanceId,
   ProviderMcpSignInError,
   PositiveInt,
+  ProviderContextUsage,
   ProviderUserInputAnswers,
   ProviderSessionId,
   ProviderThreadId,
@@ -886,6 +887,13 @@ export interface ProviderAdapterV2SessionRuntime {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly reason?: string;
   }) => Effect.Effect<{ readonly feedbackId: string }, ProviderAdapterV2Error>;
+  /**
+   * What fills the thread's context window, asked of the live session; null when it is not running.
+   * Absent when the provider reports only totals.
+   */
+  readonly readContextUsage?: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+  }) => Effect.Effect<ProviderContextUsage | null, ProviderAdapterV2Error>;
   /** Absent means non-interactive apps with plain tool rows. */
   readonly mcpApps?: ProviderAdapterV2McpApps;
   /** Absent when the agent has no way to sign an MCP server in. */

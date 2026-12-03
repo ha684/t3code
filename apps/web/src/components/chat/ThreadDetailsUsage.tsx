@@ -5,6 +5,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
+  type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -30,6 +31,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
+import { ContextBreakdownDialog } from "./ContextBreakdownDialog";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   nextPoolReset,
@@ -179,7 +181,15 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  environmentId,
+  threadId,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -234,6 +244,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           }
         />
       </div>
+      <ContextBreakdownDialog environmentId={environmentId} threadId={threadId} snapshot={usage} />
     </ThreadDetailsSection>
   );
 }

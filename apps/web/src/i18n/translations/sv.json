@@ -22100,5 +22100,16 @@
   "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
   "6837963e9a802a65": "Nuvarande mapp",
   "cf13d3cec58613fb": "Inget projekt",
-  "dbdefddd97dbdbac": "Flytta tråd"
+  "dbdefddd97dbdbac": "Flytta tråd",
+  "d4d1dccfcf1729bb": "System tools",
+  "efe68a5abe55a3c9": "MCP tools",
+  "7b1be7423c10f2eb": "Memory files",
+  "84173d68900b5a55": "Messages",
+  "ebf93b8f353e06d4": "Context window usage by category",
+  "86a643ed8bff610a": "Reasoning output",
+  "e0898f67957a2357": [["used"], " of ", ["max"], " tokens used"],
+  "861d821b6f30ad27": [["used"], " tokens used"],
+  "82db242f36c41f16": "Context window",
+  "92fffbdde6026759": "What is filling the conversation's context.",
+  "791a70241bd95503": "This provider reports token totals only, so there is no breakdown by system prompt, tools or messages."
 }

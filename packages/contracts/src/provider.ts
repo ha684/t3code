@@ -1,5 +1,10 @@
 import * as Schema from "effect/Schema";
-import { IsoDateTime, ProviderThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  NonNegativeInt,
+  ProviderThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ThreadId } from "./baseSchemas.ts";
 import {
   getProviderAttachmentLimitError,
@@ -37,6 +42,77 @@ export const ProviderUploadFeedbackResult = Schema.Struct({
   feedbackId: TrimmedNonEmptyString,
 });
 export type ProviderUploadFeedbackResult = typeof ProviderUploadFeedbackResult.Type;
+
+export const ProviderContextUsageInput = Schema.Struct({
+  threadId: ThreadId,
+});
+export type ProviderContextUsageInput = typeof ProviderContextUsageInput.Type;
+
+/** What a row occupies: `used` is in the window, `buffer` is the compaction reserve, `deferred` is out of it. */
+export const ProviderContextUsageCategoryKind = Schema.Literals([
+  "used",
+  "free",
+  "buffer",
+  "deferred",
+]);
+export type ProviderContextUsageCategoryKind = typeof ProviderContextUsageCategoryKind.Type;
+
+export const ProviderContextUsageCategory = Schema.Struct({
+  /** The provider's own stable id for the row, absent when it has none. Labels come from `name`. */
+  id: Schema.optional(TrimmedNonEmptyString),
+  name: Schema.String,
+  tokens: NonNegativeInt,
+  kind: ProviderContextUsageCategoryKind,
+});
+export type ProviderContextUsageCategory = typeof ProviderContextUsageCategory.Type;
+
+export const ProviderContextUsageItemGroup = Schema.Literals([
+  "system_tools",
+  "mcp_tools",
+  "memory_files",
+  "skills",
+  "agents",
+  "messages",
+]);
+export type ProviderContextUsageItemGroup = typeof ProviderContextUsageItemGroup.Type;
+
+export const ProviderContextUsageItem = Schema.Struct({
+  group: ProviderContextUsageItemGroup,
+  name: Schema.String,
+  /** Where it comes from: an MCP server, a memory file kind or a skill source. */
+  source: Schema.optional(Schema.String),
+  tokens: NonNegativeInt,
+});
+export type ProviderContextUsageItem = typeof ProviderContextUsageItem.Type;
+
+export const ProviderContextUsage = Schema.Struct({
+  model: Schema.optional(Schema.String),
+  totalTokens: NonNegativeInt,
+  maxTokens: NonNegativeInt,
+  categories: Schema.Array(ProviderContextUsageCategory),
+  /** Largest first within each group, and capped so a large tool catalog stays small on the wire. */
+  items: Schema.Array(ProviderContextUsageItem),
+  updatedAt: IsoDateTime,
+});
+export type ProviderContextUsage = typeof ProviderContextUsage.Type;
+
+/** `usage` is null when the provider reports no breakdown, so clients show the totals they already have. */
+export const ProviderContextUsageResult = Schema.Struct({
+  usage: Schema.NullOr(ProviderContextUsage),
+});
+export type ProviderContextUsageResult = typeof ProviderContextUsageResult.Type;
+
+export class ProviderContextUsageError extends Schema.TaggedError<ProviderContextUsageError>()(
+  "ProviderContextUsageError",
+  {
+    threadId: ThreadId,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return `Failed to read the context usage of thread ${this.threadId}.`;
+  }
+}
 
 const McpServerName = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
 

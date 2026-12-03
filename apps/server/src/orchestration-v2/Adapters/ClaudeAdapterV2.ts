@@ -7,6 +7,7 @@ import {
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
 import { repeatsAttachmentPrompt } from "./promptSuggestion.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
+import { claudeContextUsage } from "./ClaudeContextUsage.ts";
 import {
   dynamicToolTitle,
   formatReadToolLabel,
@@ -64,6 +65,7 @@ import {
   type SpawnedProcess as ClaudeSpawnedProcess,
   type SDKAssistantMessage,
   type SDKAPIRetryMessage,
+  type SDKControlGetContextUsageResponse,
   type SDKMessage,
   type SDKRateLimitInfo,
   type SDKResultMessage,
@@ -847,6 +849,11 @@ export interface ClaudeAgentSdkQuerySession {
   ) => Effect.Effect<boolean, ClaudeAgentSdkQueryRunnerError>;
   readonly mcpServerStatus: Effect.Effect<
     ReadonlyArray<ClaudeMcpServerStatus>,
+    ClaudeAgentSdkQueryRunnerError
+  >;
+  /** Reads the breakdown from the CLI, which answers while a turn runs. Absent in sessions that cannot. */
+  readonly getContextUsage?: Effect.Effect<
+    SDKControlGetContextUsageResponse,
     ClaudeAgentSdkQueryRunnerError
   >;
   readonly readMcpResource: (input: {
@@ -2203,6 +2210,10 @@ export const layerQueryRunner: Layer.Layer<
         mcpServerStatus: Effect.tryPromise({
           try: () => queryRuntime.mcpServerStatus(),
           catch: (cause) => queryRunnerError(cause, "mcpServerStatus"),
+        }),
+        getContextUsage: Effect.tryPromise({
+          try: () => queryRuntime.getContextUsage(),
+          catch: (cause) => queryRunnerError(cause, "getContextUsage"),
         }),
         readMcpResource: ({ server, uri }) =>
           Effect.tryPromise({
@@ -16045,6 +16056,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             yield* applySessionTitle(live.query, live.nativeThreadId, title);
           }),
+          readContextUsage: Effect.fn("ClaudeAdapterV2.readContextUsage")(
+            function* ({ providerThread }) {
+              const liveQuery = yield* liveQueryForThread(providerThread);
+              if (liveQuery.query.getContextUsage === undefined) return null;
+              const response = yield* liveQuery.query.getContextUsage.pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderAdapter.ProviderAdapterProtocolError({
+                      driver: CLAUDE_PROVIDER,
+                      detail: "Claude did not report its context usage",
+                      cause,
+                    }),
+                ),
+              );
+              return claudeContextUsage(response, DateTime.formatIso(yield* DateTime.now));
+            },
+            // A session that is not running has nothing to ask; the client keeps the totals it has.
+            Effect.catchTags({ ProviderAdapterSessionStoppedError: () => Effect.succeed(null) }),
+          ),
           mcpSignIn: {
             start: Effect.fn("ClaudeAdapterV2.mcpSignIn.start")(function* ({
               providerThread,
